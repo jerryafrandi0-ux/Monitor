@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="id">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Perawatan Infus VIP Scale</title>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    
+    .score-card {
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+    
+    .score-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    
+    .fade-in {
+      animation: fadeIn 0.4s ease-in;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .result-card {
+      animation: slideUp 0.5s ease-out;
+    }
+    
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body>
+  <div id="app" class="w-full min-h-full"></div>
+  <script>
+    const defaultConfig = {
+      app_title: "Perawatan Infus VIP Scale",
+      welcome_question: "Apakah hari ini sudah monitor infus?",
+      primary_color: "#2563eb",
+      secondary_color: "#ffffff",
+      text_color: "#1e293b",
+      accent_color: "#10b981",
+      danger_color: "#ef4444",
+      font_family: "Segoe UI",
+      font_size: 16
+    };
+    
+    let currentRecords = [];
+    let currentView = 'home';
+    let selectedScore = null;
+
+    const vipScaleData = [
+      {
+        score: 0,
+        title: "IV site appears healthy",
+        criteria: ["IV site appears healthy"],
+        interpretation: "No signs of phlebitis",
+        intervention: "OBSERVE CANNULA",
+        color: "#10b981"
+      },
+      {
+        score: 1,
+        title: "One of the following is evident",
+        criteria: [
+          "Slight pain near IV site OR",
+          "Slight redness near IV site"
+        ],
+        interpretation: "Possible first signs",
+        intervention: "OBSERVE CANNULA",
+        color: "#3b82f6"
+      },
+      {
+        score: 2,
+        title: "Two of the following are evident",
+        criteria: [
+          "Pain at IV site",
+          "Erythema",
+          "Swelling"
+        ],
+        interpretation: "Early stage of phlebitis",
+        intervention: "RESITE CANNULA",
+        color: "#f59e0b"
+      },
+      {
+        score: 3,
+        title: "All of the following signs are evident",
+        criteria: [
+          "Pain along path of cannula",
+          "Erythema",
+          "Induration"
+        ],
+        interpretation: "Mid-stage of phlebitis",
+        intervention: "RESITE CANNULA CONSIDER TREATMENT",
+        color: "#f97316"
+      },
+      {
+        score: 4,
+        title: "All of the following signs are evident and extensive",
+        criteria: [
+          "Pain along path of cannula",
+          "Erythema",
+          "Induration",
+          "Palpable venous cord"
+        ],
+        interpretation: "Advanced stage of phlebitis or start of thrombophlebitis",
+        intervention: "RESITE CANNULA CONSIDER TREATMENT",
+        color: "#dc2626"
+      },
+      {
+        score: 5,
+        title: "All of the following signs are evident and extensive",
+        criteria: [
+          "Pain along path of cannula",
+          "Erythema",
+          "Induration",
+          "Palpable venous cord",
+          "Pyrexia"
+        ],
+        interpretation: "Advanced stage of thrombophlebitis",
+        intervention: "INITIATE TREATMENT",
+        color: "#991b1b"
+      }
+    ];
+
+    const dataHandler = {
+      onDataChanged(data) {
+        currentRecords = data;
+        if (currentView === 'history') {
+          renderApp();
+        }
+      }
+    };
+
+    async function initApp() {
+      const initResult = await window.dataSdk.init(dataHandler);
+      if (!initResult.isOk) {
+        console.error("Failed to initialize data SDK");
+      }
+      
+      if (window.elementSdk) {
+        window.elementSdk.init({
+          defaultConfig,
+          onConfigChange: async (config) => {
+            renderApp();
+          },
+          mapToCapabilities: (config) => ({
+            recolorables: [
+              {
+                get: () => config.primary_color || defaultConfig.primary_color,
+                set: (value) => {
+                  config.primary_color = value;
+                  window.elementSdk.setConfig({ primary_color: value });
+                }
+              },
+              {
+                get: () => config.secondary_color || defaultConfig.secondary_color,
+                set: (value) => {
+                  config.secondary_color = value;
+                  window.elementSdk.setConfig({ secondary_color: value });
+                }
+              },
+              {
+                get: () => config.text_color || defaultConfig.text_color,
+                set: (value) => {
+                  config.text_color = value;
+                  window.elementSdk.setConfig({ text_color: value });
+                }
+              },
+              {
+                get: () => config.accent_color || defaultConfig.accent_color,
+                set: (value) => {
+                  config.accent_color = value;
+                  window.elementSdk.setConfig({ accent_color: value });
+                }
+              },
+              {
+                get: () => config.danger_color || defaultConfig.danger_color,
+                set: (value) => {
+                  config.danger_color = value;
+                  window.elementSdk.setConfig({ danger_color: value });
+                }
+              }
+            ],
+            borderables: [],
+            fontEditable: {
+              get: () => config.font_family || defaultConfig.font_family,
+              set: (value) => {
+                config.font_family = value;
+                window.elementSdk.setConfig({ font_family: value });
+              }
+            },
+            fontSizeable: {
+              get: () => config.font_size || defaultConfig.font_size,
+              set: (value) => {
+                config.font_size = value;
+                window.elementSdk.setConfig({ font_size: value });
+              }
+            }
+          }),
+          mapToEditPanelValues: (config) => new Map([
+            ["app_title", config.app_title || defaultConfig.app_title],
+            ["welcome_question", config.welcome_question || defaultConfig.welcome_question]
+          ])
+        });
+      }
+      
+      renderApp();
+    }
+
+    function getConfig() {
+      if (window.elementSdk && window.elementSdk.config) {
+        return window.elementSdk.config;
+      }
+      return defaultConfig;
+    }
+
+    function renderApp() {
+      const config = getConfig();
+      const appDiv = document.getElementById('app');
+      
+      const fontFamily = config.font_family || defaultConfig.font_family;
+      const baseFontSize = config.font_size || defaultConfig.font_size;
+      
+      appDiv.style.fontFamily = `${fontFamily}, Arial, sans-serif`;
+      
+      if (currentView === 'home') {
+        appDiv.innerHTML = renderHome(config, baseFontSize);
+      } else if (currentView === 'monitor') {
+        appDiv.innerHTML = renderMonitor(config, baseFontSize);
+      } else if (currentView === 'result') {
+        appDiv.innerHTML = renderResult(config, baseFontSize);
+      } else if (currentView === 'demo') {
+        appDiv.innerHTML = renderDemo(config, baseFontSize);
+      } else if (currentView === 'history') {
+        appDiv.innerHTML = renderHistory(config, baseFontSize);
+      }
+    }
+
+    function renderHome(config, baseFontSize) {
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const appTitle = config.app_title || defaultConfig.app_title;
+      const welcomeQuestion = config.welcome_question || defaultConfig.welcome_question;
+      
+      return `
+        <div class="w-full min-h-full flex flex-col" style="background: linear-gradient(135deg, ${primaryColor} 0%, ${primaryColor}dd 100%);">
+          <header class="w-full p-6" style="background-color: ${secondaryColor};">
+            <h1 class="text-center font-bold" style="color: ${textColor}; font-size: ${baseFontSize * 1.75}px;">
+              ${appTitle}
+            </h1>
+          </header>
+          
+          <main class="flex-1 flex flex-col items-center justify-center p-6 fade-in">
+            <div class="w-full max-w-md p-8 rounded-2xl shadow-2xl" style="background-color: ${secondaryColor};">
+              <div class="text-center mb-8">
+                <div class="text-6xl mb-4">💉</div>
+                <h2 class="font-bold mb-4" style="color: ${textColor}; font-size: ${baseFontSize * 1.5}px;">
+                  ${welcomeQuestion}
+                </h2>
+              </div>
+              
+              <div class="space-y-4">
+                <button onclick="navigateTo('monitor')" class="w-full py-4 px-6 rounded-xl font-semibold text-white shadow-lg transition-all hover:shadow-xl" style="background-color: ${primaryColor}; font-size: ${baseFontSize * 1.125}px;">
+                  📊 Monitor Infus
+                </button>
+                
+                <button onclick="navigateTo('demo')" class="w-full py-4 px-6 rounded-xl font-semibold border-2 transition-all hover:shadow-lg" style="color: ${primaryColor}; border-color: ${primaryColor}; background-color: ${secondaryColor}; font-size: ${baseFontSize * 1.125}px;">
+                  📖 Demo Aplikasi
+                </button>
+                
+                <button onclick="navigateTo('history')" class="w-full py-4 px-6 rounded-xl font-semibold border-2 transition-all hover:shadow-lg" style="color: ${textColor}; border-color: ${textColor}33; background-color: ${secondaryColor}; font-size: ${baseFontSize}px;">
+                  📋 Riwayat Monitoring
+                </button>
+              </div>
+            </div>
+          </main>
+        </div>
+      `;
+    }
+
+    function renderMonitor(config, baseFontSize) {
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      
+      const getScoreIllustration = (score) => {
+        const illustrations = {
+          0: `<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+            <rect x="40" y="40" width="120" height="40" rx="10" fill="#10b98144" stroke="#10b981" stroke-width="2"/>
+            <circle cx="100" cy="60" r="8" fill="#10b981"/>
+            <text x="100" y="100" text-anchor="middle" font-size="12" fill="#059669">✓ Sehat</text>
+          </svg>`,
+          1: `<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+            <rect x="40" y="40" width="120" height="40" rx="10" fill="#3b82f644" stroke="#3b82f6" stroke-width="2"/>
+            <circle cx="100" cy="60" r="8" fill="#3b82f6"/>
+            <circle cx="85" cy="60" r="3" fill="#ef444444"/>
+            <text x="100" y="100" text-anchor="middle" font-size="11" fill="#2563eb">Sedikit Nyeri/Kemerahan</text>
+          </svg>`,
+          2: `<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+            <rect x="40" y="40" width="120" height="40" rx="10" fill="#f59e0b44" stroke="#f59e0b" stroke-width="2"/>
+            <circle cx="100" cy="60" r="8" fill="#f59e0b"/>
+            <circle cx="85" cy="55" r="4" fill="#ef4444"/>
+            <circle cx="115" cy="65" r="4" fill="#ef4444"/>
+            <text x="100" y="100" text-anchor="middle" font-size="11" fill="#d97706">Nyeri + Eritema + Bengkak</text>
+          </svg>`,
+          3: `<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+            <rect x="40" y="40" width="120" height="40" rx="10" fill="#f9731644" stroke="#f97316" stroke-width="3"/>
+            <path d="M 60 60 Q 80 50, 100 60 T 140 60" stroke="#dc2626" stroke-width="4" fill="none"/>
+            <circle cx="80" cy="58" r="5" fill="#dc2626"/>
+            <circle cx="120" cy="62" r="5" fill="#dc2626"/>
+            <text x="100" y="100" text-anchor="middle" font-size="11" fill="#ea580c">Stadium Menengah</text>
+          </svg>`,
+          4: `<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+            <rect x="40" y="40" width="120" height="40" rx="10" fill="#dc262644" stroke="#dc2626" stroke-width="3"/>
+            <path d="M 50 60 Q 70 45, 90 60 T 130 60 T 150 60" stroke="#991b1b" stroke-width="5" fill="none"/>
+            <circle cx="70" cy="55" r="6" fill="#991b1b"/>
+            <circle cx="110" cy="62" r="6" fill="#991b1b"/>
+            <circle cx="130" cy="58" r="6" fill="#991b1b"/>
+            <text x="100" y="100" text-anchor="middle" font-size="11" fill="#dc2626">Stadium Lanjut + Korda Vena</text>
+          </svg>`,
+          5: `<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+            <rect x="40" y="40" width="120" height="40" rx="10" fill="#991b1b44" stroke="#991b1b" stroke-width="4"/>
+            <path d="M 45 60 Q 65 40, 85 60 T 115 60 T 145 60" stroke="#7f1d1d" stroke-width="6" fill="none"/>
+            <circle cx="65" cy="52" r="7" fill="#7f1d1d"/>
+            <circle cx="100" cy="63" r="7" fill="#7f1d1d"/>
+            <circle cx="135" cy="57" r="7" fill="#7f1d1d"/>
+            <path d="M 100 30 Q 105 25, 110 30 T 120 30" stroke="#ef4444" stroke-width="2" fill="none"/>
+            <text x="100" y="100" text-anchor="middle" font-size="10" fill="#991b1b">Tromboflebitis + Demam</text>
+          </svg>`
+        };
+        return illustrations[score] || illustrations[0];
+      };
+
+      const scoreCards = vipScaleData.map(item => `
+        <div class="score-card p-6 rounded-xl border-2 shadow-md" 
+             style="background-color: ${secondaryColor}; border-color: ${item.color};"
+             onclick="selectScore(${item.score})">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center">
+              <div class="w-12 h-12 rounded-full flex items-center justify-center font-bold text-white" style="background-color: ${item.color}; font-size: ${baseFontSize * 1.25}px;">
+                ${item.score}
+              </div>
+              <h3 class="ml-4 font-semibold" style="color: ${textColor}; font-size: ${baseFontSize * 1.125}px;">
+                Skor ${item.score}
+              </h3>
+            </div>
+            <span style="font-size: ${baseFontSize * 1.5}px;">→</span>
+          </div>
+          
+          <div class="mb-4 p-4 rounded-lg flex items-center justify-center" style="background-color: ${textColor}05;">
+            ${getScoreIllustration(item.score)}
+          </div>
+          
+          <p class="font-medium mb-3" style="color: ${textColor}; font-size: ${baseFontSize}px;">
+            ${item.title}
+          </p>
+          
+          <ul class="space-y-2 mb-4">
+            ${item.criteria.map(criterion => `
+              <li class="flex items-start" style="font-size: ${baseFontSize * 0.875}px; color: ${textColor}dd;">
+                <span class="mr-2">∑</span>
+                <span>${criterion}</span>
+              </li>
+            `).join('')}
+          </ul>
+        </div>
+      `).join('');
+      
+      return `
+        <div class="w-full min-h-full" style="background-color: ${secondaryColor}11;">
+          <header class="w-full p-6 shadow-md" style="background-color: ${secondaryColor};">
+            <div class="max-w-6xl mx-auto flex items-center">
+              <button onclick="navigateTo('home')" class="mr-4 p-2 rounded-lg hover:bg-gray-100" style="color: ${primaryColor}; font-size: ${baseFontSize * 1.5}px;">
+                ←
+              </button>
+              <h1 class="font-bold" style="color: ${textColor}; font-size: ${baseFontSize * 1.5}px;">
+                Pilih Skor VIP Scale
+              </h1>
+            </div>
+          </header>
+          
+          <main class="max-w-6xl mx-auto p-6">
+            <div class="mb-6 p-4 rounded-lg" style="background-color: ${primaryColor}22; border-left: 4px solid ${primaryColor};">
+              <p class="font-medium" style="color: ${textColor}; font-size: ${baseFontSize}px;">
+                Pilih skor yang sesuai dengan kondisi area infus pasien
+              </p>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 fade-in">
+              ${scoreCards}
+            </div>
+          </main>
+        </div>
+      `;
+    }
+
+    function getResultIllustration(score, color) {
+      const illustrations = {
+        0: `<svg viewBox="0 0 300 180" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="150" cy="90" r="70" fill="${color}22" stroke="${color}" stroke-width="3"/>
+          <path d="M 120 90 L 140 110 L 180 70" stroke="${color}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="150" y="155" text-anchor="middle" font-size="16" fill="${color}" font-weight="bold">AREA INFUS SEHAT</text>
+        </svg>`,
+        1: `<svg viewBox="0 0 300 180" xmlns="http://www.w3.org/2000/svg">
+          <rect x="75" y="60" width="150" height="60" rx="15" fill="${color}22" stroke="${color}" stroke-width="3"/>
+          <circle cx="150" cy="90" r="12" fill="${color}"/>
+          <circle cx="130" cy="85" r="6" fill="#ef444466"/>
+          <path d="M 140 75 Q 150 70, 160 75" stroke="${color}" stroke-width="2" fill="none"/>
+          <text x="150" y="155" text-anchor="middle" font-size="14" fill="${color}" font-weight="bold">TANDA AWAL FLEBITIS</text>
+        </svg>`,
+        2: `<svg viewBox="0 0 300 180" xmlns="http://www.w3.org/2000/svg">
+          <rect x="75" y="60" width="150" height="60" rx="15" fill="${color}33" stroke="${color}" stroke-width="4"/>
+          <circle cx="130" cy="80" r="8" fill="#ef4444"/>
+          <circle cx="170" cy="100" r="8" fill="#ef4444"/>
+          <ellipse cx="150" cy="90" rx="25" ry="20" fill="${color}44"/>
+          <path d="M 120 90 Q 135 80, 150 90 T 180 90" stroke="${color}" stroke-width="3" fill="none"/>
+          <text x="150" y="155" text-anchor="middle" font-size="14" fill="${color}" font-weight="bold">STADIUM AWAL FLEBITIS</text>
+        </svg>`,
+        3: `<svg viewBox="0 0 300 180" xmlns="http://www.w3.org/2000/svg">
+          <rect x="60" y="50" width="180" height="80" rx="15" fill="${color}44" stroke="${color}" stroke-width="4"/>
+          <path d="M 80 90 Q 110 70, 140 90 T 200 90 T 220 90" stroke="#dc2626" stroke-width="5" fill="none"/>
+          <circle cx="110" cy="80" r="10" fill="#dc2626"/>
+          <circle cx="150" cy="95" r="10" fill="#dc2626"/>
+          <circle cx="190" cy="85" r="10" fill="#dc2626"/>
+          <rect x="100" y="75" width="100" height="30" rx="5" fill="${color}33"/>
+          <text x="150" y="155" text-anchor="middle" font-size="14" fill="${color}" font-weight="bold">STADIUM MENENGAH</text>
+        </svg>`,
+        4: `<svg viewBox="0 0 300 180" xmlns="http://www.w3.org/2000/svg">
+          <rect x="50" y="40" width="200" height="90" rx="15" fill="${color}55" stroke="${color}" stroke-width="5"/>
+          <path d="M 70 85 Q 95 60, 120 85 T 170 85 T 220 85" stroke="#991b1b" stroke-width="7" fill="none"/>
+          <circle cx="95" cy="70" r="12" fill="#991b1b"/>
+          <circle cx="145" cy="92" r="12" fill="#991b1b"/>
+          <circle cx="195" cy="78" r="12" fill="#991b1b"/>
+          <path d="M 80 85 L 210 85" stroke="#7f1d1d" stroke-width="8" opacity="0.5"/>
+          <text x="150" y="160" text-anchor="middle" font-size="13" fill="${color}" font-weight="bold">STADIUM LANJUT + KORDA</text>
+        </svg>`,
+        5: `<svg viewBox="0 0 300 180" xmlns="http://www.w3.org/2000/svg">
+          <rect x="40" y="35" width="220" height="95" rx="15" fill="${color}66" stroke="${color}" stroke-width="6"/>
+          <path d="M 60 85 Q 85 55, 110 85 T 160 85 T 210 85 T 240 85" stroke="#7f1d1d" stroke-width="9" fill="none"/>
+          <circle cx="85" cy="65" r="14" fill="#7f1d1d"/>
+          <circle cx="135" cy="95" r="14" fill="#7f1d1d"/>
+          <circle cx="185" cy="75" r="14" fill="#7f1d1d"/>
+          <circle cx="235" cy="88" r="14" fill="#7f1d1d"/>
+          <path d="M 140 30 Q 145 22, 150 30 Q 155 22, 160 30" stroke="#ef4444" stroke-width="3" fill="none"/>
+          <circle cx="150" cy="25" r="3" fill="#ef4444"/>
+          <text x="150" y="160" text-anchor="middle" font-size="13" fill="${color}" font-weight="bold">TROMBOFLEBITIS + DEMAM</text>
+        </svg>`
+      };
+      return illustrations[score] || illustrations[0];
+    }
+
+    function renderResult(config, baseFontSize) {
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const accentColor = config.accent_color || defaultConfig.accent_color;
+      const dangerColor = config.danger_color || defaultConfig.danger_color;
+      
+      const scoreData = vipScaleData.find(item => item.score === selectedScore);
+      const isUrgent = selectedScore >= 3;
+      const statusColor = isUrgent ? dangerColor : accentColor;
+      
+      return `
+        <div class="w-full min-h-full" style="background-color: ${secondaryColor}11;">
+          <header class="w-full p-6 shadow-md" style="background-color: ${secondaryColor};">
+            <div class="max-w-4xl mx-auto flex items-center">
+              <button onclick="navigateTo('monitor')" class="mr-4 p-2 rounded-lg hover:bg-gray-100" style="color: ${primaryColor}; font-size: ${baseFontSize * 1.5}px;">
+                ←
+              </button>
+              <h1 class="font-bold" style="color: ${textColor}; font-size: ${baseFontSize * 1.5}px;">
+                Hasil Monitoring
+              </h1>
+            </div>
+          </header>
+          
+          <main class="max-w-4xl mx-auto p-6">
+            <div class="result-card space-y-6">
+              <div class="p-8 rounded-2xl shadow-xl text-center" style="background-color: ${secondaryColor};">
+                <div class="w-24 h-24 mx-auto rounded-full flex items-center justify-center text-white font-bold mb-4" style="background-color: ${scoreData.color}; font-size: ${baseFontSize * 2}px;">
+                  ${selectedScore}
+                </div>
+                <h2 class="font-bold mb-4" style="color: ${textColor}; font-size: ${baseFontSize * 1.75}px;">
+                  Skor VIP: ${selectedScore}
+                </h2>
+                
+                <div class="mb-6 p-6 rounded-xl" style="background-color: ${textColor}05;">
+                  ${getResultIllustration(selectedScore, scoreData.color)}
+                </div>
+                
+                <div class="mb-6 p-4 rounded-lg" style="background-color: ${textColor}11;">
+                  <p class="font-semibold mb-2" style="color: ${textColor}; font-size: ${baseFontSize}px;">Kriteria:</p>
+                  <p style="color: ${textColor}dd; font-size: ${baseFontSize * 0.9375}px;">${scoreData.title}</p>
+                </div>
+              </div>
+              
+              <div class="p-6 rounded-xl shadow-lg" style="background-color: ${secondaryColor};">
+                <h3 class="font-bold mb-3 flex items-center" style="color: ${textColor}; font-size: ${baseFontSize * 1.25}px;">
+                  <span class="mr-2">🔍</span> Interpretasi
+                </h3>
+                <p class="p-4 rounded-lg" style="background-color: ${statusColor}22; color: ${textColor}; font-size: ${baseFontSize}px; border-left: 4px solid ${statusColor};">
+                  ${scoreData.interpretation}
+                </p>
+              </div>
+              
+              <div class="p-6 rounded-xl shadow-lg" style="background-color: ${secondaryColor};">
+                <h3 class="font-bold mb-3 flex items-center" style="color: ${textColor}; font-size: ${baseFontSize * 1.25}px;">
+                  <span class="mr-2">💊</span> Intervensi Keperawatan
+                </h3>
+                <div class="p-4 rounded-lg font-semibold" style="background-color: ${statusColor}; color: white; font-size: ${baseFontSize * 1.125}px;">
+                  ${scoreData.intervention}
+                </div>
+              </div>
+              
+              <div class="flex gap-4">
+                <button onclick="saveRecord()" class="flex-1 py-4 px-6 rounded-xl font-semibold text-white shadow-lg transition-all hover:shadow-xl" style="background-color: ${accentColor}; font-size: ${baseFontSize}px;">
+                  💾 Simpan Hasil
+                </button>
+                <button onclick="navigateTo('monitor')" class="flex-1 py-4 px-6 rounded-xl font-semibold border-2 transition-all hover:shadow-lg" style="color: ${primaryColor}; border-color: ${primaryColor}; background-color: ${secondaryColor}; font-size: ${baseFontSize}px;">
+                  🔄 Monitor Lagi
+                </button>
+              </div>
+              
+              <button onclick="navigateTo('home')" class="w-full py-3 px-6 rounded-xl font-medium transition-all hover:shadow-md" style="color: ${textColor}; background-color: ${textColor}11; font-size: ${baseFontSize * 0.875}px;">
+                🏠 Kembali ke Beranda
+              </button>
+            </div>
+          </main>
+        </div>
+      `;
+    }
+
+    function renderDemo(config, baseFontSize) {
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const accentColor = config.accent_color || defaultConfig.accent_color;
+      
+      return `
+        <div class="w-full min-h-full" style="background-color: ${secondaryColor}11;">
+          <header class="w-full p-6 shadow-md" style="background-color: ${secondaryColor};">
+            <div class="max-w-4xl mx-auto flex items-center">
+              <button onclick="navigateTo('home')" class="mr-4 p-2 rounded-lg hover:bg-gray-100" style="color: ${primaryColor}; font-size: ${baseFontSize * 1.5}px;">
+                ←
+              </button>
+              <h1 class="font-bold" style="color: ${textColor}; font-size: ${baseFontSize * 1.5}px;">
+                Demo Penggunaan Aplikasi
+              </h1>
+            </div>
+          </header>
+          
+          <main class="max-w-4xl mx-auto p-6 fade-in">
+            <div class="space-y-6">
+              <div class="p-6 rounded-xl shadow-lg" style="background-color: ${secondaryColor};">
+                <div class="flex items-start">
+                  <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold mr-4" style="background-color: ${primaryColor}; font-size: ${baseFontSize}px;">
+                    1
+                  </div>
+                  <div class="flex-1">
+                    <h3 class="font-bold mb-2" style="color: ${textColor}; font-size: ${baseFontSize * 1.125}px;">
+                      Mulai Monitoring
+                    </h3>
+                    <p style="color: ${textColor}dd; font-size: ${baseFontSize * 0.9375}px;">
+                      Klik tombol "Monitor Infus" pada halaman utama untuk memulai proses monitoring pasien.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="p-6 rounded-xl shadow-lg" style="background-color: ${secondaryColor};">
+                <div class="flex items-start">
+                  <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold mr-4" style="background-color: ${primaryColor}; font-size: ${baseFontSize}px;">
+                    2
+                  </div>
+                  <div class="flex-1">
+                    <h3 class="font-bold mb-2" style="color: ${textColor}; font-size: ${baseFontSize * 1.125}px;">
+                      Pilih Skor VIP
+                    </h3>
+                    <p style="color: ${textColor}dd; font-size: ${baseFontSize * 0.9375}px;">
+                      Evaluasi kondisi area infus pasien dan pilih skor yang sesuai berdasarkan kriteria Visual Infusion Phlebitis (VIP) Scale. Skor berkisar dari 0 (sehat) hingga 5 (tromboflebitis lanjut).
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="p-6 rounded-xl shadow-lg" style="background-color: ${secondaryColor};">
+                <div class="flex items-start">
+                  <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold mr-4" style="background-color: ${primaryColor}; font-size: ${baseFontSize}px;">
+                    3
+                  </div>
+                  <div class="flex-1">
+                    <h3 class="font-bold mb-2" style="color: ${textColor}; font-size: ${baseFontSize * 1.125}px;">
+                      Lihat Hasil & Intervensi
+                    </h3>
+                    <p style="color: ${textColor}dd; font-size: ${baseFontSize * 0.9375}px;">
+                      Sistem akan menampilkan interpretasi kondisi dan rekomendasi intervensi keperawatan yang harus dilakukan berdasarkan skor yang dipilih.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="p-6 rounded-xl shadow-lg" style="background-color: ${secondaryColor};">
+                <div class="flex items-start">
+                  <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold mr-4" style="background-color: ${primaryColor}; font-size: ${baseFontSize}px;">
+                    4
+                  </div>
+                  <div class="flex-1">
+                    <h3 class="font-bold mb-2" style="color: ${textColor}; font-size: ${baseFontSize * 1.125}px;">
+                      Simpan Hasil
+                    </h3>
+                    <p style="color: ${textColor}dd; font-size: ${baseFontSize * 0.9375}px;">
+                      Klik "Simpan Hasil" untuk menyimpan data monitoring. Anda dapat melihat riwayat monitoring melalui menu "Riwayat Monitoring" di halaman utama.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="p-6 rounded-xl" style="background: linear-gradient(135deg, ${accentColor}22 0%, ${accentColor}11 100%); border-left: 4px solid ${accentColor};">
+                <h3 class="font-bold mb-2 flex items-center" style="color: ${textColor}; font-size: ${baseFontSize * 1.125}px;">
+                  <span class="mr-2">💡</span> Tips Penggunaan
+                </h3>
+                <ul class="space-y-2" style="color: ${textColor}dd; font-size: ${baseFontSize * 0.9375}px;">
+                  <li class="flex items-start">
+                    <span class="mr-2">•</span>
+                    <span>Lakukan monitoring secara berkala sesuai protokol rumah sakit</span>
+                  </li>
+                  <li class="flex items-start">
+                    <span class="mr-2">•</span>
+                    <span>Pastikan evaluasi dilakukan dengan teliti dan objektif</span>
+                  </li>
+                  <li class="flex items-start">
+                    <span class="mr-2">•</span>
+                    <span>Dokumentasikan setiap hasil monitoring untuk tracking kondisi pasien</span>
+                  </li>
+                </ul>
+              </div>
+              
+              <button onclick="navigateTo('home')" class="w-full py-4 px-6 rounded-xl font-semibold text-white shadow-lg transition-all hover:shadow-xl" style="background-color: ${primaryColor}; font-size: ${baseFontSize * 1.125}px;">
+                🏠 Kembali ke Beranda
+              </button>
+            </div>
+          </main>
+        </div>
+      `;
+    }
+
+    function renderHistory(config, baseFontSize) {
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const dangerColor = config.danger_color || defaultConfig.danger_color;
+      
+      const sortedRecords = [...currentRecords].sort((a, b) => {
+        const dateA = new Date(a.tanggal + ' ' + a.waktu);
+        const dateB = new Date(b.tanggal + ' ' + b.waktu);
+        return dateB - dateA;
+      });
+      
+      const recordsHtml = sortedRecords.length > 0 ? sortedRecords.map(record => {
+        const scoreData = vipScaleData.find(item => item.score === record.skor);
+        return `
+          <div class="p-6 rounded-xl shadow-lg mb-4" style="background-color: ${secondaryColor}; border-left: 4px solid ${scoreData.color};">
+            <div class="flex items-start justify-between mb-4">
+              <div class="flex items-center">
+                <div class="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold mr-4" style="background-color: ${scoreData.color}; font-size: ${baseFontSize * 1.125}px;">
+                  ${record.skor}
+                </div>
+                <div>
+                  <p class="font-semibold" style="color: ${textColor}; font-size: ${baseFontSize}px;">
+                    Skor VIP: ${record.skor}
+                  </p>
+                  <p style="color: ${textColor}88; font-size: ${baseFontSize * 0.875}px;">
+                    ${record.tanggal} • ${record.waktu}
+                  </p>
+                </div>
+              </div>
+              <button onclick="deleteRecord('${record.__backendId}')" class="p-2 rounded-lg hover:bg-red-50 transition-colors" style="color: ${dangerColor}; font-size: ${baseFontSize * 1.25}px;" title="Hapus">
+                🗑️
+              </button>
+            </div>
+            
+            <div class="space-y-2">
+              <div class="p-3 rounded-lg" style="background-color: ${textColor}11;">
+                <p class="font-medium mb-1" style="color: ${textColor}; font-size: ${baseFontSize * 0.875}px;">Interpretasi:</p>
+                <p style="color: ${textColor}dd; font-size: ${baseFontSize * 0.875}px;">${record.interpretasi}</p>
+              </div>
+              
+              <div class="p-3 rounded-lg" style="background-color: ${scoreData.color}22;">
+                <p class="font-medium mb-1" style="color: ${textColor}; font-size: ${baseFontSize * 0.875}px;">Intervensi:</p>
+                <p class="font-semibold" style="color: ${textColor}; font-size: ${baseFontSize * 0.875}px;">${record.intervensi}</p>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('') : `
+        <div class="text-center py-12">
+          <div class="text-6xl mb-4">📋</div>
+          <p class="font-medium" style="color: ${textColor}88; font-size: ${baseFontSize}px;">
+            Belum ada riwayat monitoring
+          </p>
+          <p style="color: ${textColor}66; font-size: ${baseFontSize * 0.875}px;">
+            Mulai monitoring infus untuk melihat riwayat di sini
+          </p>
+        </div>
+      `;
+      
+      return `
+        <div class="w-full min-h-full" style="background-color: ${secondaryColor}11;">
+          <header class="w-full p-6 shadow-md" style="background-color: ${secondaryColor};">
+            <div class="max-w-4xl mx-auto flex items-center justify-between">
+              <div class="flex items-center">
+                <button onclick="navigateTo('home')" class="mr-4 p-2 rounded-lg hover:bg-gray-100" style="color: ${primaryColor}; font-size: ${baseFontSize * 1.5}px;">
+                  ←
+                </button>
+                <h1 class="font-bold" style="color: ${textColor}; font-size: ${baseFontSize * 1.5}px;">
+                  Riwayat Monitoring
+                </h1>
+              </div>
+              <div class="px-3 py-1 rounded-full" style="background-color: ${primaryColor}22; color: ${primaryColor}; font-size: ${baseFontSize * 0.875}px;">
+                ${sortedRecords.length} data
+              </div>
+            </div>
+          </header>
+          
+          <main class="max-w-4xl mx-auto p-6 fade-in">
+            ${recordsHtml}
+          </main>
+        </div>
+      `;
+    }
+
+    function navigateTo(view) {
+      currentView = view;
+      if (view === 'result') {
+        window.scrollTo(0, 0);
+      }
+      renderApp();
+    }
+
+    function selectScore(score) {
+      selectedScore = score;
+      navigateTo('result');
+    }
+
+    async function saveRecord() {
+      if (currentRecords.length >= 999) {
+        showToast('Batas maksimum 999 data tercapai. Hapus beberapa data lama terlebih dahulu.', 'error');
+        return;
+      }
+      
+      const now = new Date();
+      const scoreData = vipScaleData.find(item => item.score === selectedScore);
+      
+      const newRecord = {
+        id: Date.now().toString(),
+        tanggal: now.toLocaleDateString('id-ID'),
+        waktu: now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+        skor: selectedScore,
+        interpretasi: scoreData.interpretation,
+        intervensi: scoreData.intervention
+      };
+      
+      const button = event.target;
+      button.disabled = true;
+      button.innerHTML = '⏳ Menyimpan...';
+      
+      const result = await window.dataSdk.create(newRecord);
+      
+      if (result.isOk) {
+        showToast('Hasil monitoring berhasil disimpan!', 'success');
+        setTimeout(() => navigateTo('home'), 1500);
+      } else {
+        button.disabled = false;
+        button.innerHTML = '💾 Simpan Hasil';
+        showToast('Gagal menyimpan data. Silakan coba lagi.', 'error');
+      }
+    }
+
+    async function deleteRecord(backendId) {
+      const record = currentRecords.find(r => r.__backendId === backendId);
+      if (!record) return;
+      
+      const button = event.target.closest('button');
+      button.disabled = true;
+      button.innerHTML = '⏳';
+      
+      const result = await window.dataSdk.delete(record);
+      
+      if (result.isOk) {
+        showToast('Data berhasil dihapus', 'success');
+      } else {
+        button.disabled = false;
+        button.innerHTML = '🗑️';
+        showToast('Gagal menghapus data. Silakan coba lagi.', 'error');
+      }
+    }
+
+    function showToast(message, type) {
+      const config = getConfig();
+      const accentColor = config.accent_color || defaultConfig.accent_color;
+      const dangerColor = config.danger_color || defaultConfig.danger_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const baseFontSize = config.font_size || defaultConfig.font_size;
+      
+      const bgColor = type === 'success' ? accentColor : dangerColor;
+      const icon = type === 'success' ? '✅' : '❌';
+      
+      const toast = document.createElement('div');
+      toast.innerHTML = `
+        <div class="fixed top-6 right-6 p-4 rounded-xl shadow-2xl flex items-center z-50" style="background-color: ${secondaryColor}; border-left: 4px solid ${bgColor}; animation: slideIn 0.3s ease-out;">
+          <span style="font-size: ${baseFontSize * 1.5}px; margin-right: 12px;">${icon}</span>
+          <span style="font-size: ${baseFontSize}px; color: ${config.text_color || defaultConfig.text_color};">${message}</span>
+        </div>
+      `;
+      
+      document.body.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.style.animation = 'slideOut 0.3s ease-in';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    document.addEventListener('DOMContentLoaded', initApp);
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9ae51c98d4d0c63b',t:'MTc2NTc5MzAxMi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
